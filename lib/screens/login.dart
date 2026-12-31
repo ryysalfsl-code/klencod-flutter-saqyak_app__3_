@@ -1,83 +1,170 @@
 import 'package:flutter/material.dart';
-import '../config.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../data.dart';
-import '../util.dart';
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController();
-  final pass = TextEditingController();
-  bool busy = false;
-  String? err;
+class _LoginScreenState extends State<LoginScreen> {
+  final _usernameController = TextEditingController(text: 'admin');
+  final _passwordController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
 
-  Future<void> login() async {
+  bool _isLoading = false;
+  bool _obscurePassword = true;
+  String? _errorMessage;
+
+  String _resolveEmail(String input) {
+    final trimmed = input.trim().toLowerCase();
+    if (trimmed.contains('@')) {
+      return trimmed;
+    }
+    return '$trimmed@saqyak.app';
+  }
+
+  Future<void> _signIn() async {
+    if (_isLoading) return;
+    if (!_formKey.currentState!.validate()) return;
+
     setState(() {
-      busy = true;
-      err = null;
+      _isLoading = true;
+      _errorMessage = null;
     });
-    if (AppConfig.supabaseUrl.contains('YOUR-PROJECT') || AppConfig.supabaseAnonKey.contains('YOUR-ANON')) {
-      err = 'لم تضع رابط ومفتاح Supabase في ملف lib/config.dart';
-    } else {
-      try {
-        final u = toLatin(email.text).trim().toLowerCase();
-        if (u == AppConfig.localAdminUser && pass.text == AppConfig.localAdminPassword) {
-          final mail = usernameToEmail(AppConfig.localAdminUser);
-          try {
-            await db.auth.signInWithPassword(email: mail, password: AppConfig.adminCloudPassword);
-          } on AuthException {
-            await db.auth.signUp(email: mail, password: AppConfig.adminCloudPassword);
-            await db.auth.signInWithPassword(email: mail, password: AppConfig.adminCloudPassword);
-          }
-        } else {
-          await db.auth.signInWithPassword(email: usernameToEmail(email.text), password: pass.text);
-        }
-      } on AuthException catch (e) {
-        err = 'خطأ من الخادم: ${e.message}';
-      } catch (e) {
-        err = 'تعذر الاتصال: $e';
+
+    final email = _resolveEmail(_usernameController.text);
+    final password = _passwordController.text;
+
+    try {
+      final supabase = Supabase.instance.client;
+
+      // تسجيل الدخول فقط — بدون signUp أو resend أو resetPassword
+      final authResponse = await supabase.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+
+      if (authResponse.session == null) {
+        throw const AuthException('تعذر إنشاء جلسة الدخول.');
+      }
+
+      // التحقق من وجود الموظف وتفعيله في جدول employees
+      final employee = await supabase
+          .from('employees')
+          .select('id, name, permission, active')
+          .ilike('email', email)
+          .eq('active', true)
+          .maybeSingle();
+
+      if (employee == null) {
+        await supabase.auth.signOut();
+        throw const AuthException('الحساب غير مفعّل أو غير مرتبط بصلاحية في النظام.');
+      }
+
+      if (!mounted) return;
+      // استبدل هذا التوجيه بصفحة HomeScreen الفعلية في مشروعك
+      Navigator.of(context).pushReplacementNamed('/home');
+    } on AuthException catch (e) {
+      final msg = e.message.toLowerCase().contains('rate limit')
+          ? 'تم تجاوز حد طلبات البريد مؤقتًا. تأكد من تفعيل Auto Confirm للمستخدم في Supabase.'
+          : 'خطأ في الدخول: ${e.message}';
+      setState(() => _errorMessage = msg);
+    } on PostgrestException catch (e) {
+      setState(() => _errorMessage = 'خطأ في التحقق من الصلاحيات: ${e.message}');
+    } catch (_) {
+      setState(() => _errorMessage = 'تعذر الاتصال بالخادم، تحقق من الشبكة.');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
-    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Column(children: [
-              const Icon(Icons.water_drop, size: 80, color: Color(0xFF0277BD)),
-              const SizedBox(height: 8),
-              Text(AppConfig.appName, style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 28),
-              TextField(
-                  controller: email,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixIcon: Icon(Icons.person))),
-              const SizedBox(height: 12),
-              TextField(
-                  controller: pass,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'كلمة المرور', prefixIcon: Icon(Icons.lock))),
-              if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: const TextStyle(color: Colors.red))),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                    onPressed: busy ? null : login,
-                    child: busy ? const CircularProgressIndicator() : const Text('دخول')),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.water_drop, size: 64, color: Color(0xFF1F5A8A)),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'سقياك لدارك',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 28),
+                  TextFormField(
+                    controller: _usernameController,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم المستخدم أو البريد',
+                      prefixIcon: Icon(Icons.person),
+                    ),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'أدخل اسم المستخدم' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _signIn(),
+                    decoration: InputDecoration(
+                      labelText: 'كلمة المرور',
+                      prefixIcon: const Icon(Icons.lock),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                        ),
+                        onPressed: () =>
+                            setState(() => _obscurePassword = !_obscurePassword),
+                      ),
+                    ),
+                    validator: (v) =>
+                        (v == null || v.isEmpty) ? 'أدخل كلمة المرور' : null,
+                  ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _signIn,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('دخول'),
+                    ),
+                  ),
+                ],
               ),
-            ]),
+            ),
           ),
         ),
       ),
