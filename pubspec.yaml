@@ -16,7 +16,7 @@ dependencies:
   intl: any
   pdf: ^3.14.0
   printing: ^5.14.3
-  flutter_local_notifications: ^19.0.0
+  flutter_local_notifications: ^23.2.0
 
 dependency_overrides:
   archive: ^4.8.3
