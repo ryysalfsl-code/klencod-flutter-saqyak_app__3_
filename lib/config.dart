@@ -1,7 +1,7 @@
 class AppConfig {
   // ضع هنا بيانات مشروع Supabase الخاص بك (Settings > API)
-  static const supabaseUrl = 'https://YOUR-PROJECT.supabase.co';
-  static const supabaseAnonKey = 'YOUR-ANON-KEY';
+  static const supabaseUrl = 'https://tvyfkawmbwlwxpfsnmmm.supabase.co';
+  static const supabaseAnonKey = 'sb_publishable_jSK9g240ggWuQOEZ_powpw_Jc3Py7Ey';
 
   // المدير الافتراضي: يدخل به التطبيق مباشرة دون أي إعداد (غيّر كلمة المرور قبل البناء)
   static const localAdminUser = 'admin';
