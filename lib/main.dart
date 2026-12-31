@@ -68,7 +68,7 @@ class _GateState extends State<Gate> {
     final user = db.auth.currentUser;
     if (user == null) {
       Me.emp = null;
-      return const LoginPage();
+      return LoginPage();
     }
     if (Me.emp != null && (Me.emp!['email'] ?? '').toString().toLowerCase() == user.email?.toLowerCase()) {
       return const HomePage();
