@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../data.dart';
+import 'home.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -53,28 +55,39 @@ class _LoginScreenState extends State<LoginScreen> {
       // التحقق من وجود الموظف وتفعيله في جدول employees
       final employee = await supabase
           .from('employees')
-          .select('id, name, permission, active')
+          .select('id, name, email, permission, active')
           .ilike('email', email)
           .eq('active', true)
           .maybeSingle();
 
       if (employee == null) {
         await supabase.auth.signOut();
-        throw const AuthException('الحساب غير مفعّل أو غير مرتبط بصلاحية في النظام.');
+        Me.emp = null;
+        throw const AuthException(
+          'تم الدخول في Auth لكن الحساب غير مفعّل أو غير موجود في جدول employees.',
+        );
       }
 
+      // مزامنة بيانات الموظف الحالية لتفادي رجوع Gate إلى شاشة الدخول
+      Me.emp = Map<String, dynamic>.from(employee);
+
       if (!mounted) return;
-      // استبدل هذا التوجيه بصفحة HomeScreen الفعلية في مشروعك
-      Navigator.of(context).pushReplacementNamed('/home');
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const HomePage()),
+      );
     } on AuthException catch (e) {
       final msg = e.message.toLowerCase().contains('rate limit')
           ? 'تم تجاوز حد طلبات البريد مؤقتًا. تأكد من تفعيل Auto Confirm للمستخدم في Supabase.'
           : 'خطأ في الدخول: ${e.message}';
-      setState(() => _errorMessage = msg);
+      if (mounted) setState(() => _errorMessage = msg);
     } on PostgrestException catch (e) {
-      setState(() => _errorMessage = 'خطأ في التحقق من الصلاحيات: ${e.message}');
-    } catch (_) {
-      setState(() => _errorMessage = 'تعذر الاتصال بالخادم، تحقق من الشبكة.');
+      if (mounted) {
+        setState(() => _errorMessage = 'خطأ في التحقق من الصلاحيات: ${e.message}');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = 'تعذر إتمام الدخول: $e');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
