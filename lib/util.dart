@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -157,7 +158,7 @@ Future<void> offerWhatsApp(
   final go = await showDialog<bool>(
     context: c,
     builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: ui.TextDirection.rtl,
       child: AlertDialog(
         title: Text(title),
         content: const Text('هل تريد إرسال إشعار بهذه العملية عبر واتساب؟'),
