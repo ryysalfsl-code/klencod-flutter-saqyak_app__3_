@@ -1,6 +1,6 @@
-import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../config.dart';
 import '../data.dart';
 import '../services/notif_service.dart';
@@ -16,7 +16,9 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _usernameController = TextEditingController(text: 'admin');
+  final _usernameController =
+      TextEditingController(text: 'admin');
+
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -24,16 +26,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   String? _errorMessage;
 
-  String _resolveEmail(String input) {
-    final trimmed = toLatin(input).trim().toLowerCase();
-    if (trimmed.contains('@')) {
-      return trimmed;
-    }
-    return usernameToEmail(trimmed);
-  }
+  // بيانات الدخول المحلية
+  static const String _adminUsername = 'admin';
+  static const String _adminPassword = 'raghi2020';
 
   Future<void> _signIn() async {
     if (_isLoading) return;
+
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -41,67 +40,59 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
-    final email = _resolveEmail(_usernameController.text);
+    final username =
+        toLatin(_usernameController.text).trim().toLowerCase();
+
     final password = _passwordController.text;
 
     try {
-      final supabase = Supabase.instance.client;
-
-      // تسجيل الدخول فقط — بدون signUp أو resend أو resetPassword
-      final authResponse = await supabase.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-
-      if (authResponse.session == null) {
-        throw const AuthException('تعذر إنشاء جلسة الدخول.');
-      }
-
-      // التحقق من وجود الموظف وتفعيله في جدول employees
-      final employee = await supabase
-          .from('employees')
-          .select('id, name, phone, email, job_title, permission, active')
-          .ilike('email', email)
-          .eq('active', true)
-          .maybeSingle();
-
-      if (employee == null) {
-        await NotifService.instance.stopRealtime();
-        await supabase.auth.signOut();
-        Me.emp = null;
-        throw const AuthException(
-          'تم الدخول في Auth لكن الحساب غير مفعّل أو غير موجود في جدول employees.',
+      // التحقق من بيانات المدير محلياً
+      if (username != _adminUsername ||
+          password != _adminPassword) {
+        throw const FormatException(
+          'اسم المستخدم أو كلمة المرور غير صحيحة.',
         );
       }
 
-      // مزامنة بيانات الموظف الحالية لتفادي رجوع Gate إلى شاشة الدخول
-      final empMap = Map<String, dynamic>.from(employee);
-      Me.emp = empMap;
-      final empId = empMap['id']?.toString();
-      if (empId != null && empId.isNotEmpty) {
-        unawaited(NotifService.instance.startRealtimeForEmployee(empId));
-      }
+      // إيقاف أي اتصال إشعارات سابق
+      await NotifService.instance.stopRealtime();
+
+      // تعيين بيانات المدير داخل التطبيق
+      Me.emp = <String, dynamic>{
+        'id': 'local-admin',
+        'name': 'مدير النظام',
+        'email': 'admin@local',
+        'permission': 'admin',
+        'active': true,
+        'job_title': 'مدير النظام',
+      };
 
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomePage()),
+
+      // فتح الصفحة الرئيسية ومنع الرجوع لشاشة الدخول
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const HomePage(),
+        ),
+        (route) => false,
       );
-    } on AuthException catch (e) {
-      final msg = e.message.toLowerCase().contains('rate limit')
-          ? 'تم تجاوز حد طلبات البريد مؤقتًا. تأكد من تفعيل Auto Confirm للمستخدم في Supabase.'
-          : 'خطأ في الدخول: ${e.message}';
-      if (mounted) setState(() => _errorMessage = msg);
-    } on PostgrestException catch (e) {
+    } on FormatException catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'خطأ في التحقق من الصلاحيات: ${e.message}');
+        setState(() {
+          _errorMessage = e.message;
+        });
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errorMessage = 'تعذر إتمام الدخول: $e');
+        setState(() {
+          _errorMessage = 'تعذر إتمام الدخول: $e';
+        });
       }
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
@@ -113,22 +104,34 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  InputDecoration _deco(String label, {required IconData icon, Widget? suffix}) =>
-      InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: SaqyakTheme.primaryDark),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: SaqyakTheme.surfaceBg,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: SaqyakTheme.borderColor),
+  InputDecoration _deco(
+    String label, {
+    required IconData icon,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(
+        icon,
+        color: SaqyakTheme.primaryDark,
+      ),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: SaqyakTheme.surfaceBg,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: SaqyakTheme.borderColor,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: SaqyakTheme.borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: SaqyakTheme.borderColor,
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +141,10 @@ class _LoginScreenState extends State<LoginScreen> {
         body: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [SaqyakTheme.surfaceBg, Color(0xFFE1F5FE)],
+              colors: [
+                SaqyakTheme.surfaceBg,
+                Color(0xFFE1F5FE),
+              ],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
@@ -147,7 +153,9 @@ class _LoginScreenState extends State<LoginScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
+                constraints: const BoxConstraints(
+                  maxWidth: 420,
+                ),
                 child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(22),
@@ -161,11 +169,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             height: 72,
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
-                                colors: [SaqyakTheme.primaryDark, SaqyakTheme.primary],
-                                begin: Alignment.topRight,
-                                end: Alignment.bottomLeft,
+                                colors: [
+                                  SaqyakTheme.primaryDark,
+                                  SaqyakTheme.primary,
+                                ],
                               ),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius:
+                                  BorderRadius.circular(20),
                             ),
                             child: const Icon(
                               Icons.water_drop,
@@ -173,7 +183,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               color: Colors.white,
                             ),
                           ),
+
                           const SizedBox(height: 14),
+
                           const Text(
                             AppConfig.appName,
                             style: TextStyle(
@@ -182,28 +194,38 @@ class _LoginScreenState extends State<LoginScreen> {
                               color: SaqyakTheme.textPrimary,
                             ),
                           ),
+
                           const SizedBox(height: 4),
+
                           const Text(
-                            'تسجيل دخول الموظفين والإدارة',
+                            'تسجيل دخول الإدارة',
                             style: TextStyle(
                               fontSize: 13,
                               color: SaqyakTheme.textMuted,
                             ),
                           ),
+
                           const SizedBox(height: 24),
+
                           TextFormField(
                             controller: _usernameController,
                             textDirection: TextDirection.ltr,
                             textInputAction: TextInputAction.next,
                             decoration: _deco(
-                              'اسم المستخدم أو البريد',
+                              'اسم المستخدم',
                               icon: Icons.person_outline,
                             ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'أدخل اسم المستخدم'
-                                : null,
+                            validator: (value) {
+                              if (value == null ||
+                                  value.trim().isEmpty) {
+                                return 'أدخل اسم المستخدم';
+                              }
+                              return null;
+                            },
                           ),
+
                           const SizedBox(height: 14),
+
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
@@ -220,23 +242,35 @@ class _LoginScreenState extends State<LoginScreen> {
                                       : Icons.visibility_off_outlined,
                                   color: SaqyakTheme.textMuted,
                                 ),
-                                onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword,
-                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword =
+                                        !_obscurePassword;
+                                  });
+                                },
                               ),
                             ),
-                            validator: (v) =>
-                                (v == null || v.isEmpty) ? 'أدخل كلمة المرور' : null,
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'أدخل كلمة المرور';
+                              }
+                              return null;
+                            },
                           ),
+
                           if (_errorMessage != null) ...[
                             const SizedBox(height: 12),
+
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFFEBEE),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFEF9A9A)),
+                                borderRadius:
+                                    BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFFEF9A9A),
+                                ),
                               ),
                               child: Text(
                                 _errorMessage!,
@@ -249,24 +283,30 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                           ],
+
                           const SizedBox(height: 20),
+
                           SizedBox(
                             width: double.infinity,
                             height: 50,
                             child: FilledButton.icon(
-                              onPressed: _isLoading ? null : _signIn,
+                              onPressed:
+                                  _isLoading ? null : _signIn,
                               icon: _isLoading
                                   ? const SizedBox(
                                       width: 20,
                                       height: 20,
-                                      child: CircularProgressIndicator(
+                                      child:
+                                          CircularProgressIndicator(
                                         strokeWidth: 2,
                                         color: Colors.white,
                                       ),
                                     )
                                   : const Icon(Icons.login),
                               label: Text(
-                                _isLoading ? 'جاري الدخول...' : 'دخول',
+                                _isLoading
+                                    ? 'جاري الدخول...'
+                                    : 'دخول',
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
